@@ -1894,7 +1894,7 @@ FUNCTION_AT_ADDRESS(char*, CEverQuest::stripName(char*), CEverQuest__stripName);
 FUNCTION_AT_ADDRESS(void, CEverQuest::clr_chat_input(), CEverQuest__clr_chat_input);
 #endif
 #ifdef CEverQuest__dsp_chat_x
-FUNCTION_AT_ADDRESS(void, CEverQuest::dsp_chat(const char* line, int color, bool bLogIsOk, bool bConvertPercent, char* SomeStr), CEverQuest__dsp_chat);
+FUNCTION_AT_ADDRESS(void, CEverQuest::dsp_chat(const char* line, int color, bool bLogIsOk, bool bConvertPercent, bool makeStmlSafe, bool checkChatFilter), CEverQuest__dsp_chat);
 #endif
 #ifdef CEverQuest__OutputTextToLog_x
 FUNCTION_AT_ADDRESS(void, CEverQuest::OutputTextToLog(const char* Text), CEverQuest__OutputTextToLog);
@@ -6338,6 +6338,12 @@ FUNCTION_AT_ADDRESS(void, CChatWindowManager::FreeChatWindow(CChatWindow*), CCha
 #ifdef CChatWindowManager__GetRGBAFromIndex_x
 FUNCTION_AT_ADDRESS(COLORREF, CChatWindowManager::GetRGBAFromIndex(int), CChatWindowManager__GetRGBAFromIndex);
 #endif
+#ifdef CChatWindowManager__GetChannelFromColor_x
+FUNCTION_AT_ADDRESS(int, CChatWindowManager::GetChannelFromColor(int), CChatWindowManager__GetChannelFromColor);
+#endif
+#ifdef CChatWindowManager__AddText_x
+FUNCTION_AT_ADDRESS(void, CChatWindowManager::AddText(CXStr*, int), CChatWindowManager__AddText);
+#endif
 #ifdef CChatWindowManager__InitContextMenu_x
 FUNCTION_AT_ADDRESS(int, CChatWindowManager::InitContextMenu(CChatWindow*), CChatWindowManager__InitContextMenu);
 #endif
@@ -6354,7 +6360,7 @@ FUNCTION_AT_ADDRESS(void, CChatWindowManager::CreateChatWindow(CXWnd* pParentWnd
 //----------------------------------------------------------------------------
 
 #ifdef CChatWindow__AddOutputText_x
-FUNCTION_AT_ADDRESS(void, CChatWindow::AddOutputText(PCXSTR, int), CChatWindow__AddOutputText);
+FUNCTION_AT_ADDRESS(void, CChatWindow::AddOutputText(CXStr*, int), CChatWindow__AddOutputText);
 #endif
 #ifdef CChatWindow__HistoryBack_x
 FUNCTION_AT_ADDRESS(void, CChatWindow::HistoryBack(), CChatWindow__HistoryBack);

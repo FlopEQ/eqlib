@@ -24,6 +24,7 @@
 #include "eqlib/game/Globals.h"
 #include "eqlib/game/Objects.h"
 #include "eqlib/game/UI.h"
+#include "eqlib/graphics/GraphicsEngine.h"
 
 #if defined(COMMENT_UPDATER)
 #include "eqlib/EQLib.h"
@@ -34,12 +35,77 @@
 
 #include <spdlog/spdlog.h>
 #include <spdlog/sinks/stdout_color_sinks.h>
+#include <atomic>
 #include <memory>
 
 namespace eqlib {
 
 static const char* logger_name = "eqlib";
 static EQLibImpl* s_eqlibInstance = nullptr;
+static std::atomic<EQGraphicsPreReleaseHandler> s_eqGraphicsPreReleaseHandler = nullptr;
+static uintptr_t s_releaseGraphicsEngineAddress = 0;
+
+DETOUR_TRAMPOLINE_DEF(int, ReleaseGraphicsEngine_Trampoline, (SGraphicsEngine*))
+static int ReleaseGraphicsEngine_Detour(SGraphicsEngine* graphicsEngine)
+{
+	if (EQGraphicsPreReleaseHandler handler = s_eqGraphicsPreReleaseHandler.load(std::memory_order_acquire))
+	{
+		handler();
+	}
+
+	// Keep the patch (and its trampoline) alive until the original function
+	// returns. Control has not yet returned to EQ's caller, so EQGraphics cannot
+	// be unloaded before we detach the export hook below.
+	int result = ReleaseGraphicsEngine_Trampoline(graphicsEngine);
+
+	if (s_releaseGraphicsEngineAddress && s_eqlibInstance)
+	{
+		if (s_eqlibInstance->GetMemoryPatcher()->RemoveDetour(s_releaseGraphicsEngineAddress))
+		{
+			s_releaseGraphicsEngineAddress = 0;
+			ReleaseGraphicsEngine_Trampoline_Ptr = nullptr;
+		}
+		else
+		{
+			LOG_ERROR("Could not remove ReleaseGraphicsEngine detour before EQGraphics unload");
+		}
+	}
+
+	return result;
+}
+
+void SetEQGraphicsPreReleaseHandler(EQGraphicsPreReleaseHandler handler)
+{
+	s_eqGraphicsPreReleaseHandler.store(handler, std::memory_order_release);
+}
+
+bool EnsureEQGraphicsPreReleaseHook()
+{
+	if (s_releaseGraphicsEngineAddress != 0)
+		return true;
+
+	if (!s_eqlibInstance || EQGraphicsBaseAddress == 0)
+		return false;
+
+	HMODULE module = reinterpret_cast<HMODULE>(EQGraphicsBaseAddress);
+	auto releaseGraphicsEngine = reinterpret_cast<ReleaseGraphicsEngineFunc>(
+		GetProcAddress(module, "ReleaseGraphicsEngine"));
+	if (!releaseGraphicsEngine)
+	{
+		LOG_ERROR("Could not find EQGraphics ReleaseGraphicsEngine export");
+		return false;
+	}
+
+	uintptr_t address = reinterpret_cast<uintptr_t>(releaseGraphicsEngine);
+	MemoryPatch* patch = s_eqlibInstance->GetMemoryPatcher()->CreateDetour(
+		address, ReleaseGraphicsEngine_Detour, ReleaseGraphicsEngine_Trampoline_Ptr,
+		"ReleaseGraphicsEngine");
+	if (!patch)
+		return false;
+
+	s_releaseGraphicsEngineAddress = address;
+	return true;
+}
 
 std::shared_ptr<spdlog::logger> logger;
 
@@ -292,15 +358,16 @@ public:
 		s_eqlibInstance->HandleSetGameState(gameState);
 	}
 
-	DETOUR_TRAMPOLINE_DEF(void, dsp_chat_Trampoline, (const char*, int, bool, bool))
-		void dsp_chat_Detour(const char* message, int color = USERCOLOR_DEFAULT, bool allowLog = true, bool doPercentConversion = true)
+	DETOUR_TRAMPOLINE_DEF(void, dsp_chat_Trampoline, (const char*, int, bool, bool, bool, bool))
+		void dsp_chat_Detour(const char* message, int color = USERCOLOR_DEFAULT, bool allowLog = true, bool doPercentConversion = true, bool makeStmlSafe = true, bool checkChatFilter = true)
 	{
 		ChatMessageParams params;
 		params.message = message;
 		params.color = color;
 		params.allowLog = allowLog;
 		params.doPercentConversion = doPercentConversion;
-		params.makeStmlSafe = true;
+		params.makeStmlSafe = makeStmlSafe;
+		params.checkChatFilter = checkChatFilter;
 
 		if (!s_eqlibInstance->HandleChatMessage(params))
 			return;
@@ -309,7 +376,9 @@ public:
 			params.message,
 			params.color,
 			params.allowLog,
-			params.doPercentConversion);
+			params.doPercentConversion,
+			params.makeStmlSafe,
+			params.checkChatFilter);
 	}
 
 	DETOUR_TRAMPOLINE_DEF(void, DoTellWindow_Trampoline, (const char*, const char*, const char*, const char*, int, bool))
@@ -545,6 +614,15 @@ struct LDR_DLL_NOTIFICATION_DATA
 constexpr uint32_t LDR_DLL_NOTIFICATION_REASON_LOADED = 1;
 constexpr uint32_t LDR_DLL_NOTIFICATION_REASON_UNLOADED = 2;
 
+static void HandleEQGraphicsModuleUnloaded()
+{
+	// ReleaseGraphicsEngine normally removes its detour before returning to
+	// EQ's caller. The loader callback must not start a detour transaction.
+	s_releaseGraphicsEngineAddress = 0;
+	ReleaseGraphicsEngine_Trampoline_Ptr = nullptr;
+	CleanupEQGraphicsOffsets();
+}
+
 void __stdcall LdrDllNotificationCallback(
 	uint32_t                         NotificationReason,
 	const LDR_DLL_NOTIFICATION_DATA* NotificationData,
@@ -566,6 +644,10 @@ void __stdcall LdrDllNotificationCallback(
 		if (mq::ci_equals(NotificationData->BaseDllName->Buffer, EQMainModuleName))
 		{
 			s_eqlibInstance->ShutdownEQMain();
+		}
+		else if (mq::ci_equals(NotificationData->BaseDllName->Buffer, EQGraphicsModuleName))
+		{
+			HandleEQGraphicsModuleUnloaded();
 		}
 	}
 }
@@ -964,6 +1046,15 @@ void EQLibImpl::ShutdownEQGraphics()
 
 	LOG_DEBUG("Shutting down EQGraphics");
 
+	if (s_releaseGraphicsEngineAddress)
+	{
+		if (m_memoryPatcher->RemoveDetour(s_releaseGraphicsEngineAddress))
+		{
+			s_releaseGraphicsEngineAddress = 0;
+			ReleaseGraphicsEngine_Trampoline_Ptr = nullptr;
+		}
+	}
+
 	CleanupEQGraphicsOffsets();
 }
 
@@ -979,7 +1070,9 @@ static void HandleMessage_DisplayChatText(const ChatMessageParams& params)
 		params.message,
 		params.color,
 		params.allowLog,
-		params.doPercentConversion);
+		params.doPercentConversion,
+		params.makeStmlSafe,
+		params.checkChatFilter);
 
 	s_handlingDisplayChatText = false;
 }

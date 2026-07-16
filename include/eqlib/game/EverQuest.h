@@ -807,7 +807,7 @@ public:
 	EQLIB_OBJECT void DropHeldMoneyOnGround(int);
 	EQLIB_OBJECT void DropItemOrMoneyOnPlayer(PlayerClient*);
 	EQLIB_OBJECT void dsp_chat(const char*);
-	EQLIB_OBJECT void dsp_chat(const char* line, int color = 273, bool bLogIsOk = true, bool bConvertPercent = true, char* SomeStr = NULL);
+	EQLIB_OBJECT void dsp_chat(const char* line, int color = 273, bool bLogIsOk = true, bool bConvertPercent = true, bool makeStmlSafe = true, bool checkChatFilter = true);
 	EQLIB_OBJECT void dsp_chat(const char*, int, bool);
 	EQLIB_OBJECT void Emote();
 	EQLIB_OBJECT int Follow(int);

@@ -30,6 +30,15 @@ struct ChatMessageParams;
 struct TellWindowMessageParams;
 struct WorldMessageParams;
 
+/** Callback invoked immediately before EverQuest releases its graphics engine. */
+using EQGraphicsPreReleaseHandler = void(*)();
+
+/** Register the callback used to release client graphics hooks and resources. */
+EQLIB_API void SetEQGraphicsPreReleaseHandler(EQGraphicsPreReleaseHandler handler);
+
+/** Install the pre-release hook when EQGraphics is available. Safe to call repeatedly. */
+EQLIB_API bool EnsureEQGraphicsPreReleaseHook();
+
 /**
  * Event parameters for OnReloadGameUI
  */
@@ -78,6 +87,9 @@ struct ChatMessageParams
 	 * ROF2 clients do not support this flag and always escape STML characters.
 	 */
 	bool makeStmlSafe;
+
+	/** If true, EverQuest will apply chat filter routing for the message. */
+	bool checkChatFilter;
 
 	/**
 	 * Function that can be called to handle the chat message.

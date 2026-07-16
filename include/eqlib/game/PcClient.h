@@ -447,9 +447,9 @@ class [[offsetcomments]] CPlayerPointManager
 public:
 	EQLIB_OBJECT unsigned long GetAltCurrency(unsigned long, unsigned long b = 1);
 
-/*0x00*/ void* vfTable;
-/*0x08*/ ArrayClass<Point*> Points;
-/*0x20*/
+/*0x00*/ ArrayClass<Point> Points;
+/*0x18*/ SoeUtil::String str;
+/*0x30*/
 };
 using PlayerPointManager = CPlayerPointManager;
 
@@ -1497,10 +1497,7 @@ public:
 /*0x21fc*/ bool                                  bShowHelm;
 /*0x2200*/ int64_t                               LastTestCopyTime;
 /*0x2208*/ CPlayerPointManager                   PointManager;
-/*0x2228*/ PointSystemBase                       PointSystem;
-/*0x2258*/ uint32_t                              LoyaltyVelocity;
-/*0x225c*/ uint32_t                              LoyaltyTokens;
-/*0x2260*/ bool                                  bHasLoyaltyInfo;
+/*0x2238*/ PointSystemBase                       PointSystem;
 /*0x2268*/ ArrayClass<int>                       OwnedRealEstates;
 /*0x2280*/ ArrayClass<int>                       OwnedItemRealEstates;
 /*0x2298*/ ArrayClass<int>                       ArchivedRealEstates;

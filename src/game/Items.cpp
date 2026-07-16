@@ -310,7 +310,6 @@ ItemBase::ItemBase()
 	NoDropFlag = 0;
 	LastCastTime = 0;
 	Power = 0;
-	ItemHash = 0;
 	StackCount = 1;
 	OrnamentationIcon = 0;
 	MerchantQuantity = 1;
